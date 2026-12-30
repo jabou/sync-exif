@@ -295,3 +295,19 @@ XML
   [ "$(tag GPS:GPSDateStamp shot.tiff)" = "2026:06:19" ]
   [ "$(tag GPS:GPSTimeStamp shot.tiff)" = "18:46:36" ]
 }
+
+@test "flash info is written into EXIF, and left alone when the sidecar has none" {
+  for n in fired off none; do
+    make_scan "$n.tiff"
+    make_sidecar "$n.xmp"
+  done
+  "$EXIFTOOL" -q -overwrite_original -XMP-exif:FlashFired=True -XMP-exif:FlashMode#=3 \
+    -XMP-exif:FlashReturn#=0 -XMP-exif:FlashFunction=False -XMP-exif:FlashRedEyeMode=True "${WORK}/fired.xmp"
+  "$EXIFTOOL" -q -overwrite_original -XMP-exif:FlashFired=False -XMP-exif:FlashMode#=2 \
+    -XMP-exif:FlashReturn#=0 -XMP-exif:FlashFunction=False -XMP-exif:FlashRedEyeMode=False "${WORK}/off.xmp"
+  run "$SYNC_EXIF" -q "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(tag EXIF:Flash# fired.tiff)" = "89" ]   # fired + auto + red-eye
+  [ "$(tag EXIF:Flash# off.tiff)" = "16" ]     # off, did not fire
+  [ -z "$(tag EXIF:Flash# none.tiff)" ]
+}

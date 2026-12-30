@@ -251,6 +251,8 @@ sync_one() {
   # any embedded XMP. stderr → per-file log; the return code drives the sentinel.
   # XMP keeps the hemisphere inside the coordinate ("45,46.8N") and has a single
   # GPS timestamp; EXIF needs separate tags, which the wildcard copy misses.
+  # Flash is the reverse: XMP splits it into fields, EXIF packs them into one tag
+  # (exiftool's Composite:Flash does the packing).
   local i="$1"
   local tif="${work_tif[i]}" sidecar="${work_sidecar[i]}"
 
@@ -272,6 +274,7 @@ sync_one() {
                     '-GPS:GPSLongitudeRef<XMP-exif:GPSLongitude' \
                     '-GPS:GPSDateStamp<XMP-exif:GPSDateTime' \
                     '-GPS:GPSTimeStamp<XMP-exif:GPSDateTime' \
+                    '-EXIF:Flash<Composite:Flash' \
     -tagsfromfile @ '-EXIF:Software<IFD0:Model' \
                     '-EXIF:CreateDate<IFD0:ModifyDate' \
                     '-IFD0:ModifyDate<IFD0:ModifyDate' \

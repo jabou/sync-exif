@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GPS hemisphere (N/S, E/W) was dropped, so Lightroom showed no location and
   southern/western coordinates pointed to the wrong place.
 - GPS date and time are now copied from the sidecar.
+- Flash info (fired, mode, red-eye) is now copied from the sidecar.
 
 ## [0.2.0] - 2026-12-30
 
