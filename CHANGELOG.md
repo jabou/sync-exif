@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+### Fixed
+- GPS hemisphere (N/S, E/W) was dropped, so Lightroom showed no location and
+  southern/western coordinates pointed to the wrong place.
+- GPS date and time are now copied from the sidecar.
+
 ## [0.2.0] - 2026-12-30
 
 ### Fixed
@@ -30,6 +37,7 @@ Initial standalone CLI release.
 - Parallel processing (`-j`/`--jobs`) with a live terminal UI.
 - `--dry-run`, `--quiet`, `--positives`, `--version`, `--help`.
 
-[Unreleased]: https://github.com/jabou/sync-exif/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/jabou/sync-exif/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/jabou/sync-exif/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/jabou/sync-exif/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jabou/sync-exif/releases/tag/v0.1.0

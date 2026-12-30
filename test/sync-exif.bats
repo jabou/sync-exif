@@ -278,3 +278,20 @@ XML
   [[ "$output" == *"0/1 done  ·  00:0"* ]]
   [[ "$output" != *"·  -"* ]]
 }
+
+@test "GPS hemisphere, altitude and time are written into EXIF" {
+  make_scan "shot.tiff"
+  make_sidecar "shot.xmp"
+  "$EXIFTOOL" -q -overwrite_original \
+    -XMP-exif:GPSLatitude="33.45 S" -XMP-exif:GPSLongitude="70.5 W" \
+    -XMP-exif:GPSAltitude=520 -XMP-exif:GPSAltitudeRef=0 \
+    -XMP-exif:GPSDateTime="2026:06:19 18:46:36Z" "${WORK}/shot.xmp"
+  run "$SYNC_EXIF" -q "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(tag GPS:GPSLatitudeRef shot.tiff)" = "South" ]
+  [ "$(tag GPS:GPSLongitudeRef shot.tiff)" = "West" ]
+  [ "$(tag Composite:GPSPosition# shot.tiff)" = "-33.45 -70.5" ]
+  [ "$(tag GPS:GPSAltitude# shot.tiff)" = "520" ]
+  [ "$(tag GPS:GPSDateStamp shot.tiff)" = "2026:06:19" ]
+  [ "$(tag GPS:GPSTimeStamp shot.tiff)" = "18:46:36" ]
+}

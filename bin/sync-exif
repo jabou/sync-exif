@@ -12,7 +12,7 @@ set -uo pipefail
 # which interact badly with errexit. Errors are handled explicitly instead.
 
 readonly PROG="sync-exif"
-readonly VERSION="0.2.0"
+readonly VERSION="0.2.1"
 
 # ── Output helpers ────────────────────────────────────────────────────────────
 err()  { printf '%s: %s\n' "$PROG" "$*" >&2; }
@@ -249,6 +249,8 @@ sync_one() {
   # scanner model (original IFD0:Model) → EXIF:Software and the scan date
   # (original IFD0:ModifyDate) → CreateDate, keeping IFD0:ModifyDate — then strip
   # any embedded XMP. stderr → per-file log; the return code drives the sentinel.
+  # XMP keeps the hemisphere inside the coordinate ("45,46.8N") and has a single
+  # GPS timestamp; EXIF needs separate tags, which the wildcard copy misses.
   local i="$1"
   local tif="${work_tif[i]}" sidecar="${work_sidecar[i]}"
 
@@ -266,6 +268,10 @@ sync_one() {
 
   "$EXIFTOOL" \
     -tagsfromfile "$sidecar" '-EXIF:all<XMP:all' '-GPS:all<XMP:all' \
+                    '-GPS:GPSLatitudeRef<XMP-exif:GPSLatitude' \
+                    '-GPS:GPSLongitudeRef<XMP-exif:GPSLongitude' \
+                    '-GPS:GPSDateStamp<XMP-exif:GPSDateTime' \
+                    '-GPS:GPSTimeStamp<XMP-exif:GPSDateTime' \
     -tagsfromfile @ '-EXIF:Software<IFD0:Model' \
                     '-EXIF:CreateDate<IFD0:ModifyDate' \
                     '-IFD0:ModifyDate<IFD0:ModifyDate' \
