@@ -12,7 +12,7 @@ set -uo pipefail
 # which interact badly with errexit. Errors are handled explicitly instead.
 
 readonly PROG="sync-exif"
-readonly VERSION="0.2.1"
+readonly VERSION="0.3.0"
 
 # ── Output helpers ────────────────────────────────────────────────────────────
 err()  { printf '%s: %s\n' "$PROG" "$*" >&2; }
