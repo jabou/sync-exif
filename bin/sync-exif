@@ -268,6 +268,16 @@ sync_one() {
     return 1
   fi
 
+  # Once synced, IFD0:Model holds the camera and Software the scanner. If the
+  # models already match, keep Software (the sidecar has its own, e.g. "Frames").
+  # ponytail: a camera model corrected in the sidecar between syncs defeats this.
+  local scanner_tag=Model cam_model
+  cam_model="$("$EXIFTOOL" -s3 -XMP-tiff:Model "$sidecar" 2>/dev/null)"
+  if [ -n "$cam_model" ] &&
+     [ "$("$EXIFTOOL" -s3 -IFD0:Model "$tif" 2>/dev/null)" = "$cam_model" ]; then
+    scanner_tag=Software
+  fi
+
   "$EXIFTOOL" \
     -tagsfromfile "$sidecar" '-EXIF:all<XMP:all' '-GPS:all<XMP:all' \
                     '-GPS:GPSLatitudeRef<XMP-exif:GPSLatitude' \
@@ -275,7 +285,7 @@ sync_one() {
                     '-GPS:GPSDateStamp<XMP-exif:GPSDateTime' \
                     '-GPS:GPSTimeStamp<XMP-exif:GPSDateTime' \
                     '-EXIF:Flash<Composite:Flash' \
-    -tagsfromfile @ '-EXIF:Software<IFD0:Model' \
+    -tagsfromfile @ "-EXIF:Software<IFD0:$scanner_tag" \
                     '-EXIF:CreateDate<IFD0:ModifyDate' \
                     '-IFD0:ModifyDate<IFD0:ModifyDate' \
     -XMP:all= -overwrite_original "$tif" >/dev/null 2>"$tmpd/$i.err"

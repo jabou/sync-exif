@@ -311,3 +311,16 @@ XML
   [ "$(tag EXIF:Flash# off.tiff)" = "16" ]     # off, did not fire
   [ -z "$(tag EXIF:Flash# none.tiff)" ]
 }
+
+@test "re-syncing keeps the scanner name and scan date" {
+  make_scan "shot.tiff"
+  make_sidecar "shot.xmp"
+  "$EXIFTOOL" -q -overwrite_original -XMP-tiff:Software=Frames "${WORK}/shot.xmp"
+  for _ in 1 2; do
+    run "$SYNC_EXIF" -q --keep-xmp "$WORK"
+    [ "$status" -eq 0 ]
+    [ "$(tag EXIF:Model shot.tiff)" = "L35AF" ]
+    [ "$(tag EXIF:Software shot.tiff)" = "Nikon COOLSCAN V ED" ]
+    [ "$(tag EXIF:CreateDate shot.tiff)" = "2026:07:16 21:22:06" ]
+  done
+}

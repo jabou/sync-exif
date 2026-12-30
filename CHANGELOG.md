@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   southern/western coordinates pointed to the wrong place.
 - GPS date and time are now copied from the sidecar.
 - Flash info (fired, mode, red-eye) is now copied from the sidecar.
+- Syncing an already synced image no longer replaces the scanner name in
+  `EXIF:Software` with the camera model.
 
 ## [0.2.0] - 2026-12-30
 
