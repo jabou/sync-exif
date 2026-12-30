@@ -269,3 +269,12 @@ XML
   [ "$status" -eq 0 ]
   [ "$(tag EXIF:Model shot.tiff)" = "L35AF" ]
 }
+
+@test "live timer counts up from zero" {
+  make_scan "shot.tiff"
+  make_sidecar "shot.xmp"
+  # The live UI only runs on a terminal, so give it a pseudo-terminal.
+  run python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' "$SYNC_EXIF" "$WORK" </dev/null
+  [[ "$output" == *"0/1 done  ·  00:0"* ]]
+  [[ "$output" != *"·  -"* ]]
+}

@@ -52,7 +52,7 @@ readonly BAR_W=20
 synced=0; skipped=0; failed=0; deleted=0
 frame=0; next=0; running=0; finished=0; ui_lines=0
 total=0; LIST_CAP=0; USE_UI=0
-t_start=0; render_now=0; elapsed_us=0
+t_start=0; render_now=''; elapsed_us=0
 tmpd=""
 
 # ── Usage / version ───────────────────────────────────────────────────────────

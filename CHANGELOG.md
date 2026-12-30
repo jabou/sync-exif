@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Live progress timer showed a large negative number instead of elapsed time.
+
 ## [0.1.0] - 2026-07-19
 
 Initial standalone CLI release.
