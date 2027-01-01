@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2027-01-01
+
 ### Fixed
 - The time left no longer jumps up and down as files finish; after the
   first parallel batch it counts down smoothly.
