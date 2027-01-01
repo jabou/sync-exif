@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The time left no longer jumps up and down as files finish; after the
+  first parallel batch it counts down smoothly.
+- The time left no longer runs out while files are still waiting to start.
+- The live list no longer flickers.
+
 ## [0.4.0] - 2027-01-01
 
 ### Changed

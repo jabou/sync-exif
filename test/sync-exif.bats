@@ -275,10 +275,11 @@ XML
     make_scan "$n.tiff"
     make_sidecar "$n.xmp"
   done
-  # Slow each write to ~1s so the estimate is predictable.
+  # Slow each write so the estimate is predictable. "b" takes longer, which
+  # raises the estimate midway; the shown time must still never go up.
   cat > "${WORK}/slow-exiftool" <<SH
 #!/bin/sh
-case "\$*" in *-overwrite_original*) sleep 1 ;; esac
+case "\$*" in *-overwrite_original*b.tiff) sleep 2 ;; *-overwrite_original*) sleep 1 ;; esac
 exec "$EXIFTOOL" "\$@"
 SH
   chmod +x "${WORK}/slow-exiftool"
@@ -287,9 +288,28 @@ SH
     run python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' "$SYNC_EXIF" -j 1 "$WORK" </dev/null
   [[ "$output" == *"0/3 done  ·  --:-- left"* ]]             # no estimate yet
   [[ "$output" =~ 1/3\ done\ \ ·\ \ 00:0[3-6]\ left ]]       # two files to go
+  times="$(grep -oE '[0-9]{2}:[0-9]{2} left' <<<"$output")"
+  [ "$times" = "$(sort -r <<<"$times")" ]                    # never goes up
+  [[ "$output" != *$'\033[J'* ]]                             # no erase: no flicker
   [[ "$output" == *"2/3 done  ·  00:01 left"* ]]             # ticks down to the end
   [[ "$output" =~ 3/3\ done\ \ ·\ \ 00:0[3-9][^0-9\ ] ]]     # done: total time taken
   [[ "$output" != *":-"[0-9]* ]]                             # never negative
+}
+
+@test "live timer does not run out while files are still waiting" {
+  eval "$(sed -n '/^fmt_elapsed() {/,/^}/p; /^update_clock() {/,/^}/p' "$SYNC_EXIF")"
+  now_us() { echo 100000000; }
+  # Four running files are overdue at ~10s each, two have not started.
+  total=10 finished=0 next=8 JOBS=4 avg_us=10000000 clock_at=99000000 shown_us=0
+  state=([4]=1 [5]=1 [6]=1 [7]=1 [8]=0 [9]=0)
+  began=([4]=80000000 [5]=80000000 [6]=80000000 [7]=80000000)
+  update_clock; [ "$clock" = "--:-- left" ]
+  finished=1; update_clock                # shown right after the first file
+  [ "$clock" = "00:10 left" ]
+  shown_us=7000000; finished=4; update_clock   # first round: corrects at once
+  [ "$clock" = "00:10 left" ]
+  shown_us=7000000; finished=5; update_clock   # later: waits, no jump up
+  [ "$clock" = "00:07 left" ]
 }
 
 @test "GPS hemisphere, altitude and time are written into EXIF" {

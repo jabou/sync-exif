@@ -53,7 +53,8 @@ readonly BAR_W=20
 synced=0; skipped=0; failed=0; deleted=0
 frame=0; next=0; running=0; finished=0; ui_lines=0
 total=0; LIST_CAP=0; USE_UI=0
-t_start=0; elapsed_us=0; busy_us=0
+t_start=0; elapsed_us=0; avg_us=0   # avg_us: recent time per file
+clock=''; clock_at=0; shown_us=0   # countdown state, see update_clock
 tmpd=""
 
 # ── Usage / version ───────────────────────────────────────────────────────────
@@ -106,15 +107,38 @@ fmt_elapsed() {
   printf '%02d:%02d' "$(( s / 60 ))" "$(( s % 60 ))"
 }
 
-time_left() {
-  # $1 = now (microseconds) → estimated "mm:ss" left, or "--:--" until the first
-  # file finishes. Average time per file × rounds of JOBS files, minus elapsed.
-  # ponytail: assumes similar file sizes; weight by bytes if estimates jump around.
-  [ "$finished" -gt 0 ] || { printf -- '--:--'; return; }
-  local rounds=$(( (total + JOBS - 1) / JOBS )) left
-  left=$(( busy_us * rounds / finished - ($1 - t_start) + 999999 ))   # round up
-  [ "$left" -ge 1000000 ] || left=1000000   # overdue: hold at 00:01, never negative
-  fmt_elapsed "$left"
+update_clock() {
+  # Advance the countdown and set $clock. Call directly, not in $(...): it keeps
+  # state. The raw estimate comes from the work still left, so it stays honest
+  # when later files are slower. It is shown as is for the first round of JOBS
+  # files, when it is still rough and has to correct itself quickly. After that
+  # the shown time runs a bit faster or slower to meet it, so it never jumps
+  # and never goes up.
+  # ponytail: assumes similar file sizes; weight by bytes if the pace looks off.
+  local now i rest longest=0 left pending=$(( total - next ))
+  now="$(now_us)"
+  if [ "$finished" -eq 0 ]; then clock='--:-- left'; return; fi
+  left=$(( avg_us * pending ))
+  for i in "${!state[@]}"; do
+    [ "${state[i]}" -eq 1 ] || continue
+    rest=$(( avg_us - (now - began[i]) ))
+    [ "$rest" -gt 0 ] || continue          # overdue: could finish any moment
+    left=$(( left + rest ))
+    [ "$rest" -le "$longest" ] || longest="$rest"
+  done
+  left=$(( left / JOBS ))
+  # Never less than one whole file while some have not even started.
+  [ "$pending" -eq 0 ] || longest="$avg_us"
+  [ "$left" -ge "$longest" ] || left="$longest"
+  [ "$left" -ge 1000000 ] || left=1000000
+  if [ "$finished" -le "$JOBS" ]; then
+    shown_us="$left"
+  elif [ "$shown_us" -gt $(( left * 3 / 4 )) ]; then   # too far below: wait
+    shown_us=$(( shown_us - shown_us * (now - clock_at) / left ))
+  fi
+  [ "$shown_us" -ge 1000000 ] || shown_us=1000000   # overdue: hold at 00:01
+  clock_at="$now"
+  clock="$(fmt_elapsed "$(( shown_us + 999999 ))") left"   # round up
 }
 
 find_exiftool() {
@@ -327,8 +351,12 @@ init_ui() {
 }
 
 render() {
-  local i s filled bar='' j lines=0 start=0 shown="$total" f clock
-  [ "$ui_lines" -gt 0 ] && printf '\033[%dA\033[J' "$ui_lines"
+  local i s filled bar='' j lines=0 start=0 shown="$total" f out line
+  # Build the whole frame first and overwrite the old one line by line (ESC[K
+  # trims leftovers). Erasing before redrawing makes the terminal flicker.
+  # ESC[?2026h/l asks the terminal to paint it in one go; others ignore it.
+  out=$'\033[?2026h'
+  [ "$ui_lines" -gt 0 ] && out+=$'\033['"${ui_lines}A"
   # If the list is taller than the viewport, show a window centred on the
   # frontier (first file not yet finished) so active work stays visible.
   if [ "$LIST_CAP" -gt 0 ] && [ "$total" -gt "$LIST_CAP" ]; then
@@ -347,7 +375,7 @@ render() {
       2) s='✓' ;;
       3) s='✗' ;;
     esac
-    printf '  %s %s\n' "$s" "${descs[i]}"
+    out+="  $s ${descs[i]}"$'\033[K\n'
     lines=$(( lines + 1 ))
   done
   filled=$(( finished * BAR_W / total ))
@@ -355,13 +383,14 @@ render() {
     [ "$j" -lt "$filled" ] && bar+='#' || bar+='-'
   done
   if [ "$finished" -lt "$total" ]; then
-    clock="$(time_left "$(now_us)") left"
+    update_clock
   else
     clock="$(fmt_elapsed "$elapsed_us")"   # done: total time taken
   fi
-  printf '[%s] %d/%d done%s  ·  %s\n' "$bar" "$finished" "$total" \
+  printf -v line '[%s] %d/%d done%s  ·  %s' "$bar" "$finished" "$total" \
     "$( [ "$failed" -gt 0 ] && printf '  (%d failed)' "$failed" )" \
     "$clock"
+  printf '%s' "$out$line"$'\033[K\n\033[?2026l'
   ui_lines=$(( lines + 1 ))
 }
 
@@ -371,11 +400,13 @@ render() {
 reap_one() {
   # Mark work item $1 finished with return code $2, updating counters/state and
   # streaming a completion line when the live UI is off.
-  local i="$1" rc="$2"
+  local i="$1" rc="$2" n
   wait "${pid_of[i]}" 2>/dev/null || true   # reap zombie; rc already determined
   running=$(( running - 1 ))
   finished=$(( finished + 1 ))
-  busy_us=$(( busy_us + $(now_us) - began[i] ))
+  # Running average over roughly the last two rounds, so it follows slowdowns.
+  n=$(( finished < 2 * JOBS ? finished : 2 * JOBS ))
+  avg_us=$(( (avg_us * (n - 1) + $(now_us) - began[i]) / n ))
   if [ "$rc" -eq 0 ]; then
     state[i]=2
     synced=$(( synced + 1 ))
