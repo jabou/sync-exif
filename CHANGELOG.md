@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The live timer now counts down the estimated time left instead of counting up.
+  The total time is still shown when the sync is done.
+
 ## [0.3.0] - 2026-12-30
 
 ### Fixed

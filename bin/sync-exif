@@ -45,6 +45,7 @@ declare -a work_sidecar=()  # sidecar path for each work_tif entry
 declare -a descs=()         # "image ← sidecar" display strings
 declare -a state=()         # per work item: 0 pending, 1 running, 2 ok, 3 failed
 declare -a pid_of=()        # per work item: background PID
+declare -a began=()         # per work item: launch time (microseconds)
 declare -a failed_idx=()    # work indices that failed
 readonly SPIN=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
 readonly BAR_W=20
@@ -52,7 +53,7 @@ readonly BAR_W=20
 synced=0; skipped=0; failed=0; deleted=0
 frame=0; next=0; running=0; finished=0; ui_lines=0
 total=0; LIST_CAP=0; USE_UI=0
-t_start=0; render_now=''; elapsed_us=0
+t_start=0; elapsed_us=0; busy_us=0
 tmpd=""
 
 # ── Usage / version ───────────────────────────────────────────────────────────
@@ -72,7 +73,7 @@ EXIF:Software, scan date in CreateDate/ModifyDate, scan settings kept), strips
 any embedded XMP, then deletes the sidecar on success.
 
 Files are processed in parallel. On a terminal a live list shows a spinner on
-in-flight files, ✓/✗ as they finish, and a fill bar.
+in-flight files, ✓/✗ as they finish, a fill bar and the estimated time left.
 
 Options:
   -j, --jobs N      Process N files concurrently (default 4)
@@ -103,6 +104,17 @@ fmt_elapsed() {
   local us="${1:-0}" s
   s=$(( us / 1000000 ))
   printf '%02d:%02d' "$(( s / 60 ))" "$(( s % 60 ))"
+}
+
+time_left() {
+  # $1 = now (microseconds) → estimated "mm:ss" left, or "--:--" until the first
+  # file finishes. Average time per file × rounds of JOBS files, minus elapsed.
+  # ponytail: assumes similar file sizes; weight by bytes if estimates jump around.
+  [ "$finished" -gt 0 ] || { printf -- '--:--'; return; }
+  local rounds=$(( (total + JOBS - 1) / JOBS )) left
+  left=$(( busy_us * rounds / finished - ($1 - t_start) + 999999 ))   # round up
+  [ "$left" -ge 1000000 ] || left=1000000   # overdue: hold at 00:01, never negative
+  fmt_elapsed "$left"
 }
 
 find_exiftool() {
@@ -315,7 +327,7 @@ init_ui() {
 }
 
 render() {
-  local i s filled bar='' j lines=0 start=0 shown="$total" f now
+  local i s filled bar='' j lines=0 start=0 shown="$total" f clock
   [ "$ui_lines" -gt 0 ] && printf '\033[%dA\033[J' "$ui_lines"
   # If the list is taller than the viewport, show a window centred on the
   # frontier (first file not yet finished) so active work stays visible.
@@ -342,10 +354,14 @@ render() {
   for (( j = 0; j < BAR_W; j++ )); do
     [ "$j" -lt "$filled" ] && bar+='#' || bar+='-'
   done
-  now="${render_now:-$(now_us)}"
+  if [ "$finished" -lt "$total" ]; then
+    clock="$(time_left "$(now_us)") left"
+  else
+    clock="$(fmt_elapsed "$elapsed_us")"   # done: total time taken
+  fi
   printf '[%s] %d/%d done%s  ·  %s\n' "$bar" "$finished" "$total" \
     "$( [ "$failed" -gt 0 ] && printf '  (%d failed)' "$failed" )" \
-    "$(fmt_elapsed "$(( now - t_start ))")"
+    "$clock"
   ui_lines=$(( lines + 1 ))
 }
 
@@ -359,6 +375,7 @@ reap_one() {
   wait "${pid_of[i]}" 2>/dev/null || true   # reap zombie; rc already determined
   running=$(( running - 1 ))
   finished=$(( finished + 1 ))
+  busy_us=$(( busy_us + $(now_us) - began[i] ))
   if [ "$rc" -eq 0 ]; then
     state[i]=2
     synced=$(( synced + 1 ))
@@ -382,6 +399,7 @@ run_all() {
   while [ "$finished" -lt "$total" ]; do
     # Launch up to JOBS concurrent files.
     while [ "$running" -lt "$JOBS" ] && [ "$next" -lt "$total" ]; do
+      began[next]="$(now_us)"
       run_worker "$next" &
       pid_of[next]=$!
       state[next]=1
@@ -408,9 +426,8 @@ run_all() {
       fi
     done
   done
-  render_now="$(now_us)"
-  elapsed_us=$(( render_now - t_start ))
-  [ "$USE_UI" -eq 1 ] && render   # final repaint: every ✓/✗ shows, timer frozen
+  elapsed_us=$(( $(now_us) - t_start ))
+  [ "$USE_UI" -eq 1 ] && render   # final repaint: every ✓/✗ shows, total time
 }
 
 # ── Reporting ─────────────────────────────────────────────────────────────────

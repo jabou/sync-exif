@@ -75,7 +75,7 @@ sync-exif [options] [folder]
 
 `folder` defaults to the current directory. Files are processed in parallel; on
 a terminal a live list shows a spinner on in-flight files, ✓/✗ as they finish,
-and a fill bar.
+a fill bar and the estimated time left.
 
 ```
 Options:

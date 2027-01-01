@@ -270,13 +270,26 @@ XML
   [ "$(tag EXIF:Model shot.tiff)" = "L35AF" ]
 }
 
-@test "live timer counts up from zero" {
-  make_scan "shot.tiff"
-  make_sidecar "shot.xmp"
+@test "live timer counts down the estimated time left" {
+  for n in a b c; do
+    make_scan "$n.tiff"
+    make_sidecar "$n.xmp"
+  done
+  # Slow each write to ~1s so the estimate is predictable.
+  cat > "${WORK}/slow-exiftool" <<SH
+#!/bin/sh
+case "\$*" in *-overwrite_original*) sleep 1 ;; esac
+exec "$EXIFTOOL" "\$@"
+SH
+  chmod +x "${WORK}/slow-exiftool"
   # The live UI only runs on a terminal, so give it a pseudo-terminal.
-  run python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' "$SYNC_EXIF" "$WORK" </dev/null
-  [[ "$output" == *"0/1 done  ·  00:0"* ]]
-  [[ "$output" != *"·  -"* ]]
+  SYNC_EXIF_EXIFTOOL="${WORK}/slow-exiftool" \
+    run python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' "$SYNC_EXIF" -j 1 "$WORK" </dev/null
+  [[ "$output" == *"0/3 done  ·  --:-- left"* ]]             # no estimate yet
+  [[ "$output" =~ 1/3\ done\ \ ·\ \ 00:0[3-6]\ left ]]       # two files to go
+  [[ "$output" == *"2/3 done  ·  00:01 left"* ]]             # ticks down to the end
+  [[ "$output" =~ 3/3\ done\ \ ·\ \ 00:0[3-9][^0-9\ ] ]]     # done: total time taken
+  [[ "$output" != *":-"[0-9]* ]]                             # never negative
 }
 
 @test "GPS hemisphere, altitude and time are written into EXIF" {
